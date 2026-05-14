@@ -96,7 +96,4 @@ Contributions are welcome! If you'd like to improve the system:
 
 Distributed under the MIT License. See `LICENSE` for more information.
 
----
 
-**Author**: [Your Name/Handle]  
-**Assignment**: ADO.Net Day 23 - Practice Assignment
