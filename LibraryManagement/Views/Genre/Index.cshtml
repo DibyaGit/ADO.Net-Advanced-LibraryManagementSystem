@@ -1,0 +1,277 @@
+@{
+    ViewData["Title"] = "Genres";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2>🎭 Genres</h2>
+    <button class="btn btn-primary" id="btnAddGenre">
+        <i class="bi bi-plus-circle"></i> Add New Genre
+    </button>
+</div>
+
+<div id="alertContainer"></div>
+
+<div class="table-responsive">
+    <table class="table table-striped table-hover" id="genresTable">
+        <thead class="table-dark">
+            <tr>
+                <th>Name</th>
+                <th>Description</th>
+                <th style="width:160px;">Actions</th>
+            </tr>
+        </thead>
+        <tbody id="genresTableBody">
+            <tr>
+                <td colspan="3" class="text-center text-muted">Loading genres...</td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+
+<!-- Add/Edit Genre Modal -->
+<div class="modal fade" id="genreModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="genreModalTitle">Add New Genre</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="genreId" />
+                <div class="mb-3">
+                    <label for="genreName" class="form-label">Name</label>
+                    <input type="text" id="genreName" class="form-control" required maxlength="100" />
+                </div>
+                <div class="mb-3">
+                    <label for="genreDescription" class="form-label">Description</label>
+                    <textarea id="genreDescription" class="form-control" rows="3" maxlength="500"></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="btnSaveGenre">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal fade" id="deleteModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Confirm Delete</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Are you sure you want to delete <strong id="deleteGenreName"></strong>?</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger" id="btnConfirmDelete">Delete</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    let deleteGenreId = null;
+
+    $(document).ready(function () {
+        loadGenres();
+
+        $('#btnAddGenre').on('click', function () {
+            resetForm();
+            $('#genreModalTitle').text('Add New Genre');
+            $('#genreModal').modal('show');
+        });
+
+        $('#btnSaveGenre').on('click', function () {
+            var id = $('#genreId').val();
+            if (id) {
+                updateGenre(id);
+            } else {
+                createGenre();
+            }
+        });
+
+        $('#btnConfirmDelete').on('click', function () {
+            if (deleteGenreId) {
+                deleteGenre(deleteGenreId);
+            }
+        });
+    });
+
+    function loadGenres() {
+        $.ajax({
+            url: '/Genre/GetAll',
+            type: 'GET',
+            success: function (response) {
+                if (response.success) {
+                    renderTable(response.data);
+                } else {
+                    showAlert('danger', response.message);
+                }
+            },
+            error: function () {
+                showAlert('danger', 'Failed to connect to server.');
+            }
+        });
+    }
+
+    function renderTable(genres) {
+        var tbody = $('#genresTableBody');
+        tbody.empty();
+
+        if (genres.length === 0) {
+            tbody.append('<tr><td colspan="3" class="text-center text-muted">No genres found.</td></tr>');
+            return;
+        }
+
+        $.each(genres, function (i, genre) {
+            var row = '<tr id="genreRow-' + genre.id + '">' +
+                '<td>' + escapeHtml(genre.name) + '</td>' +
+                '<td>' + (genre.description ? escapeHtml(genre.description) : '<span class="text-muted">No description</span>') + '</td>' +
+                '<td>' +
+                '<button class="btn btn-sm btn-warning me-1" onclick="editGenre(' + genre.id + ')">' +
+                '<i class="bi bi-pencil"></i> Edit</button>' +
+                '<button class="btn btn-sm btn-danger" onclick="confirmDelete(' + genre.id + ', \'' + escapeHtml(genre.name) + '\')">' +
+                '<i class="bi bi-trash"></i> Delete</button>' +
+                '</td>' +
+                '</tr>';
+            tbody.append(row);
+        });
+    }
+
+    function resetForm() {
+        $('#genreId').val('');
+        $('#genreName').val('');
+        $('#genreDescription').val('');
+    }
+
+    function createGenre() {
+        var genre = {
+            name: $('#genreName').val().trim(),
+            description: $('#genreDescription').val().trim()
+        };
+
+        if (!genre.name) {
+            showAlert('warning', 'Name is required.');
+            return;
+        }
+
+        $.ajax({
+            url: '/Genre/Create',
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify(genre),
+            success: function (response) {
+                if (response.success) {
+                    $('#genreModal').modal('hide');
+                    showAlert('success', response.message);
+                    loadGenres();
+                } else {
+                    showAlert('danger', response.message);
+                }
+            },
+            error: function () {
+                showAlert('danger', 'Error creating genre.');
+            }
+        });
+    }
+
+    function editGenre(id) {
+        $.ajax({
+            url: '/Genre/GetById',
+            type: 'GET',
+            data: { id: id },
+            success: function (response) {
+                if (response.success) {
+                    var genre = response.data;
+                    $('#genreId').val(genre.id);
+                    $('#genreName').val(genre.name);
+                    $('#genreDescription').val(genre.description);
+                    $('#genreModalTitle').text('Edit Genre');
+                    $('#genreModal').modal('show');
+                } else {
+                    showAlert('danger', response.message);
+                }
+            },
+            error: function () {
+                showAlert('danger', 'Error fetching genre details.');
+            }
+        });
+    }
+
+    function updateGenre(id) {
+        var genre = {
+            id: parseInt(id),
+            name: $('#genreName').val().trim(),
+            description: $('#genreDescription').val().trim()
+        };
+
+        $.ajax({
+            url: '/Genre/Edit',
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify(genre),
+            success: function (response) {
+                if (response.success) {
+                    $('#genreModal').modal('hide');
+                    showAlert('success', response.message);
+                    loadGenres();
+                } else {
+                    showAlert('danger', response.message);
+                }
+            },
+            error: function () {
+                showAlert('danger', 'Error updating genre.');
+            }
+        });
+    }
+
+    function confirmDelete(id, name) {
+        deleteGenreId = id;
+        $('#deleteGenreName').text(name);
+        $('#deleteModal').modal('show');
+    }
+
+    function deleteGenre(id) {
+        $.ajax({
+            url: '/Genre/Delete',
+            type: 'POST',
+            data: { id: id },
+            success: function (response) {
+                $('#deleteModal').modal('hide');
+                if (response.success) {
+                    showAlert('success', response.message);
+                    loadGenres();
+                } else {
+                    showAlert('danger', response.message);
+                }
+            },
+            error: function () {
+                $('#deleteModal').modal('hide');
+                showAlert('danger', 'Error deleting genre.');
+            }
+        });
+    }
+
+    function showAlert(type, message) {
+        var alertHtml = '<div class="alert alert-' + type + ' alert-dismissible fade show" role="alert">' +
+            message +
+            '<button type="button" class="btn-close" data-bs-dismiss="alert"></button>' +
+            '</div>';
+        $('#alertContainer').html(alertHtml);
+        setTimeout(function () {
+            $('#alertContainer .alert').alert('close');
+        }, 5000);
+    }
+
+    function escapeHtml(text) {
+        if (!text) return '';
+        return $('<div/>').text(text).html();
+    }
+</script>
+}
